@@ -1,5 +1,6 @@
 import './config/env.js'; // must stay first
 import express from 'express'
+import { getImage } from './controllers/foodController.js';
 import cors from 'cors'
 import { connectDB } from './config/db.js';
 import foodRouter from './routes/foodRoute.js';
@@ -23,7 +24,7 @@ connectDB();
 
 //api end Points
 app.use('/api/food',foodRouter)
-app.use('/images',express.static('uploads',{setHeaders:(res)=>res.setHeader('X-Content-Type-Options','nosniff')}))
+app.get('/images/:id',getImage)
 app.use('/api/user',userRouter)
 app.use('/api/cart',cartRouter)
 app.use('/api/order',orderRouter)
