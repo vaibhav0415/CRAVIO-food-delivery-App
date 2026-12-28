@@ -4,9 +4,35 @@ import userModel from "../models/userModel.js";
 import foodModel from "../models/foodModel.js";
 import { ORDER_STATUSES } from "../config/env.js";
 import { priceOrder } from "../services/order.js";
-import { createRazorpayOrder, isRazorpayReady, isValidSignature, razorpayKeyId } from "../services/razorpay.js";
+import { cartMatches } from "../services/cart.js";
+import { createRazorpayOrder, isPaidAtRazorpay, isRazorpayReady, isValidSignature, razorpayKeyId } from "../services/razorpay.js";
 
 const ADDRESS_FIELDS = ['firstName', 'lastName', 'email', 'street', 'city', 'state', 'zipcode', 'country', 'phone'];
+
+// Creates the Razorpay order once and returns what the browser needs to open the payment window.
+async function startPayment(order) {
+    if (!order.razorpayOrderId) {
+        order.razorpayOrderId = (await createRazorpayOrder(order.amount, String(order._id))).id;
+        await order.save();
+    }
+    const checkout = { key: razorpayKeyId(), order_id: order.razorpayOrderId, amount: Math.round(order.amount * 100), currency: 'INR' };
+    return { success: true, checkout, orderId: order._id };
+}
+
+// The cart is emptied only if it still holds this order, so a later cart is never wiped.
+async function markPaid(order, paymentId) {
+    order.payment = true;
+    if (paymentId) order.paymentId = String(paymentId);
+    await order.save();
+    const user = await userModel.findById(order.userId);
+    if (cartMatches(user?.cartData, order.items)) {
+        await userModel.findByIdAndUpdate(order.userId, { cartData: {} });
+    }
+}
+
+// An order of this customer that is still waiting for online payment.
+const findUnpaid = (req) =>
+    orderModel.findOne({ _id: req.body.orderId, userId: req.userId, paymentMethod: 'razorpay', payment: false });
 
 const placeOrder = async (req, res) => {
     const { paymentMethod } = req.body;
@@ -41,15 +67,13 @@ const placeOrder = async (req, res) => {
             return res.json({ success: true });
         }
 
-        const razorpayOrder = await createRazorpayOrder(amount, String(order._id));
-        order.razorpayOrderId = razorpayOrder.id;
-        await order.save();
-
-        res.json({
-            success: true,
-            checkout: { key: razorpayKeyId(), order_id: razorpayOrder.id, amount: razorpayOrder.amount, currency: razorpayOrder.currency },
-            orderId: order._id,
-        });
+        try {
+            res.json(await startPayment(order));
+        } catch (error) {
+            // Do not leave an order behind that the customer never got to pay.
+            await order.deleteOne();
+            throw error;
+        }
     } catch (error) {
         console.error(error);
         res.json({ success: false, message: "Could not place the order. Please try again." });
@@ -69,14 +93,43 @@ const verifyOrder = async (req, res) => {
             return res.json({ success: false, message: "Payment could not be verified" });
         }
 
-        order.payment = true;
-        order.paymentId = String(paymentId);
-        await order.save();
-        await userModel.findByIdAndUpdate(req.userId, { cartData: {} });
+        await markPaid(order, paymentId);
         res.json({ success: true, message: "Paid" });
     } catch (error) {
         console.error(error);
         res.json({ success: false, message: "Could not check the payment" });
+    }
+};
+
+const payOrder = async (req, res) => {
+    try {
+        const order = await findUnpaid(req);
+        if (!order || !isRazorpayReady()) return res.json({ success: false, message: "Order cannot be paid" });
+        if (order.razorpayOrderId && await isPaidAtRazorpay(order.razorpayOrderId)) {
+            await markPaid(order);
+            return res.json({ success: true, alreadyPaid: true });
+        }
+        res.json(await startPayment(order));
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: "Could not start the payment. Please try again." });
+    }
+};
+
+const cancelOrder = async (req, res) => {
+    try {
+        const order = await findUnpaid(req);
+        if (!order) return res.json({ success: false, message: "Order cannot be cancelled" });
+        // Never delete an order that was actually paid.
+        if (order.razorpayOrderId && isRazorpayReady() && await isPaidAtRazorpay(order.razorpayOrderId)) {
+            await markPaid(order);
+            return res.json({ success: false, message: "This order is already paid" });
+        }
+        await order.deleteOne();
+        res.json({ success: true, message: "Order cancelled" });
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: "Could not cancel the order. Please try again." });
     }
 };
 
@@ -116,4 +169,4 @@ const updateStatus = async (req, res) => {
     }
 };
 
-export { placeOrder, verifyOrder, userOrders, listOrders, updateStatus };
+export { payOrder, cancelOrder, placeOrder, verifyOrder, userOrders, listOrders, updateStatus };

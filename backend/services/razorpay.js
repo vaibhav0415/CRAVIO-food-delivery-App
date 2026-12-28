@@ -15,6 +15,16 @@ export async function createRazorpayOrder(amountInRupees, receipt) {
     return response.json();
 }
 
+export async function isPaidAtRazorpay(razorpayOrderId) {
+    const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64');
+    const response = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`, {
+        headers: { Authorization: `Basic ${auth}` },
+        signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) throw new Error(`Razorpay error ${response.status}: ${await response.text()}`);
+    return (await response.json()).status === 'paid';
+}
+
 /** Razorpay signs "orderId|paymentId" with the key secret, which the browser never has. */
 export function isValidSignature(razorpayOrderId, paymentId, signature) {
     const expected = crypto
