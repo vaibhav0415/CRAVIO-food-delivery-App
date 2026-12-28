@@ -9,6 +9,8 @@ import orderRouter from './routes/orderRoute.js';
 
 //app config
 const app=express()
+// Behind the host's proxy, so rate limits see each visitor's own IP address.
+app.set('trust proxy', 1)
 const port=process.env.PORT || 4000;
 
 
