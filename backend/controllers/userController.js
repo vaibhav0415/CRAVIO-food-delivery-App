@@ -1,85 +1,68 @@
 import userModel from "../models/userModel.js";
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 import validator from 'validator';
-import { response } from "express";
 
+const createToken = (payload, expiresIn) => jwt.sign(payload, process.env.JWT_SECRET, { expiresIn });
+const isText = (...values) => values.every((value) => typeof value === 'string' && value);
 
-//login user
-const loginUser=async(req,res)=>{
-    const{email,password}= req.body;
-    console.log("Login attempt with email:", email); // Debug log
-    try {
-        const user = await userModel.findOne({email});
-
-        if(!user){
-            return res.json({success:false,message:"User does not exsits"})
-        }
-        const isMatch = await bcrypt.compare(password,user.password);
-        if(!isMatch){
-            return res.json({success:false,message:"Invalid Credentials"})
-        }
-        const token=createToken(user._id);
-        res.json({success:true,token}) 
-
-    } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
-    }
-}
-
-const createToken = (id) =>{
-    return jwt.sign({id},process.env.JWT_SECRET)
-} 
-
-//register user
-const registerUser = async (req, res) => {
-  const { name, email, password } = req.body;
-
-  // 🔍 Basic input check
-  if (!name || !email || !password) {
-    return res.status(400).json({ success: false, message: "All fields are required" });
-  }
-
-  try {
-    // ❗ Check if user already exists
-    const existingUser = await userModel.findOne({ email });
-    if (existingUser) {
-      return res.status(409).json({ success: false, message: "User already exists" });
-    }
-
-    // ❗ Validate email and password
-    if (!validator.isEmail(email)) {
-      return res.status(400).json({ success: false, message: "Invalid email format" });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
-    }
-
-    // 🔒 Hash the password
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    // 📥 Save user
-    const newUser = new userModel({
-      name,
-      email,
-      password: hashedPassword
-    });
-
-    const savedUser = await newUser.save();
-
-    console.log("✅ User saved to DB:", savedUser); // Debug log
-
-    // 🔑 Create token and respond
-    const token = createToken(savedUser._id);
-    res.status(201).json({ success: true, message: "User registered successfully", token });
-
-  } catch (error) {
-    console.error("❌ Error during user registration:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
-  }
+// Constant-time comparison, so response time does not reveal how much matched.
+const sameSecret = (a, b) => {
+    const hash = (value) => crypto.createHash('sha256').update(value).digest();
+    return crypto.timingSafeEqual(hash(a), hash(b));
 };
 
-export {loginUser,registerUser}
+const loginUser = async (req, res) => {
+    const { email, password } = req.body;
+    if (!isText(email, password)) return res.json({ success: false, message: "All fields are required" });
+
+    try {
+        const user = await userModel.findOne({ email });
+        // One message for both cases, so nobody can find out which emails are registered.
+        if (!user || !(await bcrypt.compare(password, user.password))) {
+            return res.json({ success: false, message: "Incorrect email or password" });
+        }
+        res.json({ success: true, token: createToken({ id: user._id }, '7d') });
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: "Could not log in. Please try again." });
+    }
+};
+
+const adminLogin = (req, res) => {
+    const { email, password } = req.body;
+    const ok = isText(email, password)
+        && sameSecret(email, process.env.ADMIN_EMAIL)
+        && sameSecret(password, process.env.ADMIN_PASSWORD);
+
+    if (!ok) return res.json({ success: false, message: "Incorrect email or password" });
+    res.json({ success: true, token: createToken({ role: 'admin' }, '8h') });
+};
+
+const registerUser = async (req, res) => {
+    const { name, email, password } = req.body;
+
+    if (!isText(name, email, password)) {
+        return res.json({ success: false, message: "All fields are required" });
+    }
+    if (!validator.isEmail(email)) {
+        return res.json({ success: false, message: "Please enter a valid email address" });
+    }
+    if (password.length < 8) {
+        return res.json({ success: false, message: "Password must be at least 8 characters" });
+    }
+
+    try {
+        if (await userModel.findOne({ email })) {
+            return res.json({ success: false, message: "An account with this email already exists" });
+        }
+        const user = await userModel.create({ name, email, password: await bcrypt.hash(password, 10) });
+        res.status(201).json({ success: true, token: createToken({ id: user._id }, '7d') });
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: "Could not create the account. Please try again." });
+    }
+};
+
+export { loginUser, registerUser, adminLogin };

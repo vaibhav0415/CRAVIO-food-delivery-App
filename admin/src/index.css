@@ -36,3 +36,4 @@ hr{
 .cursor{
   cursor: pointer;
 }
+.logout { display: block; margin: 8px 4% 8px auto; padding: 6px 14px; border: 1px solid #ccc; border-radius: 6px; background: white; cursor: pointer; }

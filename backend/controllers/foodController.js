@@ -1,54 +1,45 @@
-import { response } from "express";
 import foodModel from "../models/foodModel.js";
-import fs from 'fs';
+import fs from 'fs/promises';
+import path from 'path';
 
+const deleteImage = (filename) => fs.unlink(path.join('uploads', path.basename(filename))).catch(() => {});
 
-//add food items
+const addFood = async (req, res) => {
+    if (!req.file) return res.json({ success: false, message: "Please choose an image" });
 
-const addFood=async (req,res) => {
-    let image_filename=`${req.file.filename}`;
-    
-    const food=new foodModel({
-        name:req.body.name,
-        description:req.body.description,
-        price:req.body.price,
-        category:req.body.category,
-        image:image_filename
-    })
+    const { name, description, category } = req.body;
+    const price = Number(req.body.price);
 
     try {
-        await food.save();
-        res.json({success:true,message:"Food added"})
+        if (!(price > 0)) throw new Error("Price must be greater than zero");
+        await foodModel.create({ name, description, category, price, image: req.file.filename });
+        res.json({ success: true, message: "Food added" });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        await deleteImage(req.file.filename);
+        res.json({ success: false, message: "Could not add the item. Check all fields." });
     }
-    
-}
+};
 
-//all food list
-const listFood=async(req,res)=>{
+const listFood = async (req, res) => {
     try {
-        const foods= await foodModel.find({});
-        res.json({success:true,data:foods})
+        res.json({ success: true, data: await foodModel.find({}) });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        res.json({ success: false, message: "Could not load the menu" });
     }
-}
+};
 
-//remove food_item
-const removeFood=async (req,res) => {
+const removeFood = async (req, res) => {
     try {
-        const food=await foodModel.findById(req.body.id);
-        fs.unlink(`uploads/${food.image}`,()=>{})
-
-        await foodModel.findByIdAndDelete(req.body.id);
-        res.json({success:true,message:"Food Removed"})
+        const food = await foodModel.findByIdAndDelete(req.body.id);
+        if (!food) return res.json({ success: false, message: "Item not found" });
+        await deleteImage(food.image);
+        res.json({ success: true, message: "Food removed" });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        res.json({ success: false, message: "Could not remove the item" });
     }
-}
+};
 
-export {addFood,listFood,removeFood} 
+export { addFood, listFood, removeFood };

@@ -28,7 +28,8 @@ const Add = ({url}) => {
         formData.append("category",data.category) 
         formData.append("image",image)
 
-        const response=await axios.post(`${url}/api/food/add`,formData);
+        const response=await axios.post(`${url}/api/food/add`,formData)
+            .catch((error)=>error.response || {data:{success:false,message:"Could not reach the server"}});
         if(response.data.success){
             setData({
                 name:"",
@@ -51,11 +52,11 @@ const Add = ({url}) => {
                 <label htmlFor="image">
                     <img src={image?URL.createObjectURL(image):assets.upload_area} alt="" />
                 </label>
-                <input onChange={(e)=>setImage(e.target.files[0])} type="file" id='image' hidden required />
+                <input onChange={(e)=>setImage(e.target.files[0])} type="file" accept="image/jpeg,image/png,image/webp" id='image' hidden required />
             </div>
             <div className="add-product-name flex-col">
                 <p>Product name</p>
-                <input onChange={onChangeHandler} value={data.name} type="text" name='name' placeholder='Type here' />
+                <input onChange={onChangeHandler} value={data.name} type="text" name='name' placeholder='Type here' required />
             </div>
             <div className="add-product-description flex-col">
                 <p>Product description</p>
@@ -77,7 +78,7 @@ const Add = ({url}) => {
                 </div>
                 <div className="add-price flex-col">
                     <p>Product price</p>
-                    <input onChange={onChangeHandler} value={data.price} type="Number" name='price' placeholder='$20' />
+                    <input onChange={onChangeHandler} value={data.price} type="Number" name='price' placeholder='₹200' min='1' required />
                 </div>
             </div>
             <button type='submit' className='add-btn'>ADD</button>

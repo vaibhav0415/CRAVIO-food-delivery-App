@@ -28,7 +28,13 @@ const LoginPopup = ({setShowLogin}) => {
         }else{
             newUrl += "/api/user/register"
         }
-        const response= await axios.post(newUrl,data);
+        let response;
+        try {
+            response = await axios.post(newUrl,data);
+        } catch (error) {
+            alert(error.response?.data?.message || "Could not reach the server. Please try again.");
+            return;
+        }
 
         if(response.data.success){
             setToken(response.data.token);

@@ -26,26 +26,19 @@ const PlaceOrder = () => {
 
   const placeOrder =async(event)=>{
     event.preventDefault();
-    let orderItems = [];
-    food_list.map((item)=>{
-      if (cartItems[item._id]>0) {
-        let itemInfo=item;
-        itemInfo["quantity"]=cartItems[item._id];
-        orderItems.push(itemInfo)
+    // Only ids and quantities are sent; the server works out the prices.
+    const items = food_list
+      .filter((item)=>cartItems[item._id]>0)
+      .map((item)=>({_id:item._id, quantity:cartItems[item._id]}));
+    try {
+      const response=await axios.post(url+"/api/order/place",{address:data,items},{headers:{token}});
+      if (response.data.success) {
+        window.location.replace(response.data.session_url);
+      } else {
+        alert(response.data.message);
       }
-    })
-    let orderData={
-      address:data,
-      items:orderItems,
-      amount:getTotalCartAmount()+2,
-    }
-    let response=await axios.post(url+"/api/order/place",orderData,{headers:{token}});
-    if (response.data.success) {
-      const {session_url}=response.data;
-      window.location.replace(session_url);
-    }
-    else{
-      alert("Error");
+    } catch {
+      alert("Could not reach the server. Please try again.");
     }
   }
 

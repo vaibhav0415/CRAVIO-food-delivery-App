@@ -1,50 +1,33 @@
+import mongoose from 'mongoose';
 import userModel from '../models/userModel.js';
 
-//add to cart function
-const addToCart = async (req,res) =>{
+async function changeQuantity(req, res, change, message) {
+    const { itemId } = req.body;
+    if (!mongoose.isValidObjectId(itemId)) return res.json({ success: false, message: "Unknown item" });
+
     try {
-        let userData= await userModel.findById(req.body.userId)
-        let cartData=await userData.cartData;
-        if(!cartData[req.body.itemId]){
-            cartData[req.body.itemId]=1;
-        }else{
-            cartData[req.body.itemId] +=1;
-        }
-        await userModel.findByIdAndUpdate(req.body.userId,{cartData});
-        res.json({success:true,message:"Added to cart"});
+        const user = await userModel.findById(req.userId);
+        const cartData = user.cartData || {};
+        cartData[itemId] = Math.max(0, (cartData[itemId] || 0) + change);
+        await userModel.findByIdAndUpdate(req.userId, { cartData });
+        res.json({ success: true, message });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        res.json({ success: false, message: "Could not update the cart" });
     }
 }
 
-//remove items from the cart
-const removeFromCart = async (req,res) =>{
+const addToCart = (req, res) => changeQuantity(req, res, 1, "Added to cart");
+const removeFromCart = (req, res) => changeQuantity(req, res, -1, "Removed from cart");
+
+const getCart = async (req, res) => {
     try {
-        let userData = await userModel.findById(req.body.userId);
-        let cartData = await userData.cartData;
-        if (cartData[req.body.itemId]>0) {
-            cartData[req.body.itemId]-=1;
-        }
-        await userModel.findByIdAndUpdate(req.body.userId,{cartData});
-        res.json({success:true,message:"Item removed from cart"})
+        const user = await userModel.findById(req.userId);
+        res.json({ success: true, cartData: user.cartData || {} });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        res.json({ success: false, message: "Could not load the cart" });
     }
-}
+};
 
-
-//fetch user cart data
-const getCart = async (req,res) => {
-    try {
-        let userData =await userModel.findById(req.body.userId);
-        let cartData = await userData.cartData;
-        res.json({success:true,cartData})
-    } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
-    }
-}
-
-export {addToCart,removeFromCart,getCart}
+export { addToCart, removeFromCart, getCart };

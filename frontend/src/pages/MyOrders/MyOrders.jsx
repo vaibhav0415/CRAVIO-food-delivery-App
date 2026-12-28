@@ -11,7 +11,7 @@ const MyOrders = () => {
 
     const fetchOrders = async ()=>{
         const respone=await axios.post(url+"/api/order/userorders",{},{headers:{token}});
-        setData(respone.data.data);
+        setData(respone.data.data || []);
     } 
 
     useEffect(()=>{
@@ -39,7 +39,7 @@ const MyOrders = () => {
                         })}</p>
                         <p>₹{order.amount}.00</p>
                         <p>Item:{order.items.length}</p>
-                        <p><span>&#x25cf;</span> <b>{order.status}</b></p>
+                        <p><span>&#x25cf;</span> <b>{order.payment ? order.status : "Payment pending"}</b></p>
                         <button onClick={fetchOrders}>Track Order</button>
                     </div>
                 )

@@ -1,0 +1,4 @@
+.admin-login { display: flex; flex-direction: column; gap: 14px; width: min(340px, 90vw); margin: 15vh auto; padding: 28px; border: 1px solid #ddd; border-radius: 10px; }
+.admin-login label { display: flex; flex-direction: column; gap: 6px; }
+.admin-login input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
+.admin-login button { padding: 11px; border: none; border-radius: 6px; background: tomato; color: white; cursor: pointer; }

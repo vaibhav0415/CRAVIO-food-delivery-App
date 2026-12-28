@@ -6,7 +6,7 @@ export const StoreContext=createContext(null)
 const StoreContextProvider=(props)=>{
 
     const [cartItems,setCartItems] = useState({});
-    const url="https://cravio-the-food-delivery-app.onrender.com"; // Change this to your backend URL if needed
+    const url=import.meta.env.VITE_API_URL || "http://localhost:4000";
     const [token,setToken]=useState("")
 
     const [food_list,setFoodList] = useState([]);
@@ -35,7 +35,8 @@ const StoreContextProvider=(props)=>{
         for(const item in cartItems){
             if(cartItems[item]>0){
                 let itemInfo=food_list.find((product)=>product._id===item);
-                totalAmount +=itemInfo.price*cartItems[item];
+                // The item may have been removed from the menu, or the menu may still be loading.
+                if(itemInfo) totalAmount +=itemInfo.price*cartItems[item];
             }
         }
         return totalAmount;
@@ -48,7 +49,13 @@ const StoreContextProvider=(props)=>{
 
     const loadCartData= async (token) => {
         const response=await axios.post(url+"/api/cart/get",{},{headers:{token}})
-        setCartItems(response.data.cartData);
+        if(response.data.success){
+            setCartItems(response.data.cartData);
+        }else{
+            // The saved login has expired.
+            localStorage.removeItem("token");
+            setToken("");
+        }
     }
 
     useEffect(()=>{

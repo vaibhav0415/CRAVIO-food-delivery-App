@@ -1,9 +1,9 @@
+import './config/env.js'; // must stay first
 import express from 'express'
 import cors from 'cors'
 import { connectDB } from './config/db.js';
 import foodRouter from './routes/foodRoute.js';
 import userRouter from './routes/userRoute.js';
-import 'dotenv/config.js' 
 import cartRouter from './routes/cartRoute.js';
 import orderRouter from './routes/orderRoute.js';
 
@@ -21,7 +21,7 @@ connectDB();
 
 //api end Points
 app.use('/api/food',foodRouter)
-app.use('/images',express.static('uploads'))
+app.use('/images',express.static('uploads',{setHeaders:(res)=>res.setHeader('X-Content-Type-Options','nosniff')}))
 app.use('/api/user',userRouter)
 app.use('/api/cart',cartRouter)
 app.use('/api/order',orderRouter)

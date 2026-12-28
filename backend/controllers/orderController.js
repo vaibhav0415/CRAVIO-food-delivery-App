@@ -1,110 +1,100 @@
+import mongoose from "mongoose";
+import Stripe from 'stripe';
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
-import Stripe from 'stripe';
+import foodModel from "../models/foodModel.js";
+import { FRONTEND_URL, ORDER_STATUSES } from "../config/env.js";
+import { priceOrder, toLineItems } from "../services/order.js";
 
-const stripe =new Stripe(process.env.STRIPE_SECRET_KEY)
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+const ADDRESS_FIELDS = ['firstName', 'lastName', 'email', 'street', 'city', 'state', 'zipcode', 'country', 'phone'];
 
+const placeOrder = async (req, res) => {
+    if (!stripe) return res.json({ success: false, message: "Online payment is not set up yet" });
 
-//placing user order from frontend
-const placeOrder=async (req,res) => {
-    const frontend_url="https://cravio-the-food-delivery-app-frontend.onrender.com"; // Change this to your frontend URL if needed
-    try {
-        const newOrder = new orderModel({
-            userId:req.body.userId,
-            items:req.body.items,
-            amount:req.body.amount,
-            address:req.body.address
-        })
-        await newOrder.save();
-        await userModel.findByIdAndUpdate(req.body.userId,{cartData:{}});
-
-        const line_items=req.body.items.map((item)=>({
-            price_data:{
-                currency:"inr",
-                product_data:{
-                    name:item.name
-                },
-                unit_amount:item.price*100
-            },
-            quantity:item.quantity
-        }))
-
-        line_items.push({
-            price_data:{
-                currency:"inr",
-                product_data:{
-                    name:"Delivery Charges"
-                },
-                unit_amount:2*100
-            },
-            quantity:1
-        })
-
-        const session=await stripe.checkout.sessions.create({
-            line_items:line_items,
-            mode:'payment',
-            success_url:`${frontend_url}/verify?success=true&orderId=${newOrder._id}`,
-            cancel_url:`${frontend_url}/verify?success=false&orderId=${newOrder._id}`,
-        })
-
-        res.json({success:true,session_url:session.url})
-    } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
-        
+    const address = Object.fromEntries(ADDRESS_FIELDS.map((key) => [key, String(req.body.address?.[key] ?? '').trim()]));
+    if (Object.values(address).some((value) => !value || value.length > 200)) {
+        return res.json({ success: false, message: "Please fill in all delivery details" });
     }
-}
 
-const verifyOrder=async (req,res) => {
-    const {orderId,success}=req.body;
     try {
-        if(success=="true"){
-            await orderModel.findByIdAndUpdate(orderId,{payment:true});
-            res.json({success:true,message:"Paid"})
-        }else{
-            await orderModel.findByIdAndDelete(orderId);
-            res.json({success:false,message:"Not Paid"})
+        const ids = (Array.isArray(req.body.items) ? req.body.items : [])
+            .map((item) => item?._id)
+            .filter((id) => mongoose.isValidObjectId(id));
+        const { items, amount } = priceOrder(req.body.items, await foodModel.find({ _id: { $in: ids } }));
+
+        const order = await orderModel.create({ userId: req.userId, items, amount, address });
+        const session = await stripe.checkout.sessions.create({
+            line_items: toLineItems(items),
+            mode: 'payment',
+            success_url: `${FRONTEND_URL}/verify?orderId=${order._id}`,
+            cancel_url: `${FRONTEND_URL}/verify?orderId=${order._id}`,
+        });
+        order.sessionId = session.id;
+        await order.save();
+
+        res.json({ success: true, session_url: session.url });
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: error.type ? "Payment could not be started" : error.message });
+    }
+};
+
+// Ask Stripe whether the money arrived. Nothing the browser says is trusted.
+const verifyOrder = async (req, res) => {
+    try {
+        const order = await orderModel.findOne({ _id: req.body.orderId, userId: req.userId });
+        if (!order) return res.json({ success: false, message: "Order not found" });
+        if (order.payment) return res.json({ success: true, message: "Paid" });
+        if (!stripe || !order.sessionId) return res.json({ success: false, message: "Not paid" });
+
+        const session = await stripe.checkout.sessions.retrieve(order.sessionId);
+        if (session.payment_status === 'paid') {
+            order.payment = true;
+            await order.save();
+            await userModel.findByIdAndUpdate(req.userId, { cartData: {} });
+            return res.json({ success: true, message: "Paid" });
         }
-    } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
-        
-    }
-}
 
-//user order for frontend
-const userOrders = async (req,res) => {
+        // Close the payment page before deleting, so it cannot be paid later. The cart is kept.
+        if (session.status === 'open') await stripe.checkout.sessions.expire(session.id);
+        await order.deleteOne();
+        res.json({ success: false, message: "Not paid" });
+    } catch (error) {
+        console.error(error);
+        res.json({ success: false, message: "Could not check the payment" });
+    }
+};
+
+const userOrders = async (req, res) => {
     try {
-        const orders = await orderModel.find({userId:req.body.userId})
-        res.json({success:true,data:orders})
+        res.json({ success: true, data: await orderModel.find({ userId: req.userId }).sort({ date: -1 }) });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
-        
+        console.error(error);
+        res.json({ success: false, message: "Could not load your orders" });
     }
-}
+};
 
-//Listing orders for admin panel
-
-const listOrders=async(req,res)=>{
+const listOrders = async (req, res) => {
     try {
-        const orders=await orderModel.find({});
-        res.json({success:true,data:orders})
+        res.json({ success: true, data: await orderModel.find({}).sort({ date: -1 }) });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"});
+        console.error(error);
+        res.json({ success: false, message: "Could not load orders" });
     }
-}
+};
 
-//api for updating order status
-const updateStatus = async(req,res) =>{
+const updateStatus = async (req, res) => {
+    const { orderId, status } = req.body;
+    if (!ORDER_STATUSES.includes(status)) return res.json({ success: false, message: "Unknown status" });
+
     try {
-        await orderModel.findByIdAndUpdate(req.body.orderId,{status:req.body.status});
-        res.json({success:true,message:"Status Updated"})
+        await orderModel.findByIdAndUpdate(orderId, { status });
+        res.json({ success: true, message: "Status updated" });
     } catch (error) {
-        console.log(error);
-        res.json({success:false,message:"Error"})
+        console.error(error);
+        res.json({ success: false, message: "Could not update the status" });
     }
-}
+};
 
-export {placeOrder,verifyOrder,userOrders,listOrders,updateStatus}
+export { placeOrder, verifyOrder, userOrders, listOrders, updateStatus };
