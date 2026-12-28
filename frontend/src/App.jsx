@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useContext } from 'react'
+import { StoreContext } from './context/StoreContext'
 import { Navbar } from './components/Navbar/Navbar'
 import {  Route, Routes } from 'react-router-dom'
 import Home from './pages/Home/Home'
@@ -9,7 +10,7 @@ import LoginPopup from './components/LoginPopup/LoginPopup'
 import MyOrders from './pages/MyOrders/MyOrders'
 
 const App = () => {
-    const [showLogin,setShowLogin]=useState(false);
+    const {showLogin,setShowLogin}=useContext(StoreContext);
 
   return (
     <>
