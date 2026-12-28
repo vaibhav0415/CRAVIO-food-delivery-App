@@ -8,7 +8,8 @@ const StoreContextProvider=(props)=>{
     const [cartItems,setCartItems] = useState({});
     const [showLogin,setShowLogin] = useState(false);
     const url=import.meta.env.VITE_API_URL || "http://localhost:4000";
-    const [token,setToken]=useState("")
+    // Read at once, so a logged-in customer is never asked to log in while the menu loads.
+    const [token,setToken]=useState(()=>localStorage.getItem("token") || "")
 
     const [food_list,setFoodList] = useState([]);
 
@@ -68,9 +69,6 @@ const StoreContextProvider=(props)=>{
 
         async function loadData(){
             await fetchFoodList();
-            if(localStorage.getItem("token")){
-                setToken(localStorage.getItem("token"));
-            }
         }
         loadData();
     },[])

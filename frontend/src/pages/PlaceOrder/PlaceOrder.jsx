@@ -26,6 +26,7 @@ const PlaceOrder = () => {
   const [locating,setLocating]=useState(false);
   const [locationNote,setLocationNote]=useState("");
 
+  // overwrite=true replaces the whole address, so two places are never mixed.
   // overwrite=false fills only the boxes the customer has not typed in yet.
   const useMyLocation = async (overwrite) => {
     setLocating(true);
@@ -35,7 +36,7 @@ const PlaceOrder = () => {
       setData((current)=>{
         const next={...current};
         for (const [key,value] of Object.entries(address)) {
-          if (value && (overwrite || !current[key])) next[key]=value;
+          if (overwrite || !current[key]) next[key]=value;
         }
         return next;
       });
@@ -73,16 +74,12 @@ const PlaceOrder = () => {
   const navigate = useNavigate();
 
   
-  // Ask for the location as soon as checkout opens.
   useEffect(()=>{
-    if (localStorage.getItem("token")) useMyLocation(false);
-  },[])
-
-  useEffect(()=>{
-    if (!token) {
+    if (!token || getTotalCartAmount()===0) {
       navigate('/cart')
-    }else if(getTotalCartAmount()===0){
-      navigate('/cart')
+    } else {
+      // Ask for the location only when checkout is really staying open.
+      useMyLocation(false);
     }
   },[token])
 

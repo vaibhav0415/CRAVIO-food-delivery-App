@@ -56,8 +56,10 @@ const MyOrders = () => {
                         })}</p>
                         <p>₹{order.amount}.00</p>
                         <p>Item:{order.items.length}</p>
-                        <p><span>&#x25cf;</span> <b>{order.payment || order.paymentMethod==="cod" ? order.status : "Payment pending"}</b></p>
-                        {!order.payment && order.paymentMethod!=="cod"
+                        <p><span>&#x25cf;</span> <b>{order.cancelled
+                            ? "Cancelled" + (order.refundStatus==="refunded" ? " (refunded)" : order.refundStatus==="due" ? " (refund pending)" : "")
+                            : order.payment || order.paymentMethod==="cod" ? order.status : "Payment pending"}</b></p>
+                        {!order.cancelled && !order.payment && order.paymentMethod!=="cod"
                             ? <div className="order-actions">
                                 <button disabled={busy===order._id} onClick={()=>orderAction("pay",order._id)}>Pay now</button>
                                 <button disabled={busy===order._id} onClick={()=>orderAction("cancel",order._id)}>Cancel</button>

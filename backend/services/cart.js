@@ -1,5 +1,9 @@
-/** True when the cart holds exactly the items of the order, nothing more. */
-export function cartMatches(cartData = {}, items = []) {
-    const inCart = Object.entries(cartData).filter(([, quantity]) => quantity > 0);
-    return inCart.length === items.length && items.every((item) => cartData[item._id] === item.quantity);
+/** The cart with the ordered quantities taken out. Anything added later stays. */
+export function removeOrdered(cartData = {}, items = []) {
+    const ordered = new Map(items.map((item) => [String(item._id), item.quantity]));
+    return Object.fromEntries(
+        Object.entries(cartData)
+            .map(([id, quantity]) => [id, quantity - (ordered.get(id) ?? 0)])
+            .filter(([, quantity]) => quantity > 0),
+    );
 }

@@ -10,6 +10,8 @@ const orderSchema=new mongoose.Schema({
     paymentMethod:{type:String,enum:['cod','razorpay'],required:true},
     razorpayOrderId:{type:String},
     paymentId:{type:String},
+    cancelled:{type:Boolean,default:false},
+    refundStatus:{type:String,enum:['due','refunded']},
     payment:{type:Boolean,default:false}
 })
 
