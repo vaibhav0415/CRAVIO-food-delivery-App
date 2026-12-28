@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import Login from './pages/Login/Login'
 import Navbar from './components/Navbar/Navbar'
@@ -26,10 +26,13 @@ const App = () => {
   };
 
   // Go back to the login page when the server says the session has expired.
-  useState(()=>axios.interceptors.response.use(undefined,(error)=>{
-    if (error.response?.status===401) saveToken("");
-    return Promise.reject(error);
-  }));
+  useEffect(()=>{
+    const id=axios.interceptors.response.use(undefined,(error)=>{
+      if (error.response?.status===401) saveToken("");
+      return Promise.reject(error);
+    });
+    return ()=>axios.interceptors.response.eject(id);
+  },[]);
 
   if (!token) {
     return (

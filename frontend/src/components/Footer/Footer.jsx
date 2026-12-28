@@ -8,7 +8,7 @@ const Footer = () => {
         <div className="footer-content">
             <div className="footer-content-left">
                 <img src={assets.logo} alt="" />
-                <p>There are many variations of passages of Lorem Ipsum available, but the majority have suffered alteration in some form, by injected humour, or randomised words which don't look even slightly believable</p>
+                <p>Cravio brings your favourite meals to your door. Browse the menu, order in a few taps, and track your order.</p>
                 <div className="footer-social-icons">
                     <img src={assets.facebook_icon} alt="" />
                     <img src={assets.twitter_icon} alt="" />
@@ -27,13 +27,12 @@ const Footer = () => {
             <div className="footer-content-right">
                 <h2>GET IN TOUCH</h2>
                 <ul>
-                    <li>+1-202-456-7890</li>
-                    <li>conartish@cravio.com</li>
+                    <li>support@cravio.example</li>
                 </ul>
             </div>
         </div>
         <hr />
-        <p className="footer-copyright">Copyright 2025 @ Cravio.com - All Right Reserved.</p>
+        <p className="footer-copyright">© {new Date().getFullYear()} Cravio. All rights reserved.</p>
     </div>
   )
 }
