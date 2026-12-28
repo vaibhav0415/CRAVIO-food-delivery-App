@@ -56,8 +56,9 @@ const Orders = ({url}) => {
               <p className='order-item-phone'>{order.address.phone}</p>
             </div>
             <p>Items : {order.items.length}</p>
-            <p>₹{order.amount}<br />{order.payment ? "Paid" : order.paymentMethod==="cod" ? "Cash on Delivery" : "Unpaid"}</p>
-            <select onChange={(event)=>statusHandler(event,order._id)}  value={order.status}>
+            <p>₹{order.amount}<br />{order.refundStatus==="due" ? "Refund due" : order.refundStatus==="refunded" ? "Refunded" : order.cancelled ? "Cancelled" : order.payment ? "Paid" : order.paymentMethod==="cod" ? "Cash on Delivery" : "Unpaid"}</p>
+            <select onChange={(event)=>statusHandler(event,order._id)}  value={order.status} disabled={order.cancelled}>
+              {order.cancelled && <option value="Cancelled">Cancelled</option>}
               <option value="Food Processing">Food Processing</option>
               <option value="Out for delivery">Out for delivery</option>
               <option value="Delivered">Delivered</option>

@@ -3,15 +3,8 @@ import './PlaceOrder.css';
 import { StoreContext } from '../../context/StoreContext';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-
-const loadRazorpay = () => new Promise((resolve,reject)=>{
-  if (window.Razorpay) return resolve();
-  const script=document.createElement("script");
-  script.src="https://checkout.razorpay.com/v1/checkout.js";
-  script.onload=resolve;
-  script.onerror=()=>{ script.remove(); reject(new Error("Could not load Razorpay")); };
-  document.body.appendChild(script);
-});
+import { payOnline } from '../../lib/payment';
+import { findAddress } from '../../lib/location';
 
 const PlaceOrder = () => {
   const {getTotalCartAmount,token,food_list,cartItems,url}=useContext(StoreContext);
@@ -30,29 +23,34 @@ const PlaceOrder = () => {
   const [paymentMethod,setPaymentMethod]=useState("cod");
   const [placing,setPlacing]=useState(false);
 
+  const [locating,setLocating]=useState(false);
+  const [locationNote,setLocationNote]=useState("");
+
+  // overwrite=true replaces the whole address, so two places are never mixed.
+  // overwrite=false fills only the boxes the customer has not typed in yet.
+  const useMyLocation = async (overwrite) => {
+    setLocating(true);
+    setLocationNote("");
+    try {
+      const address=await findAddress();
+      setData((current)=>{
+        const next={...current};
+        for (const [key,value] of Object.entries(address)) {
+          if (overwrite || !current[key]) next[key]=value;
+        }
+        return next;
+      });
+      setLocationNote("Address filled from your location. Please check it.");
+    } catch {
+      setLocationNote("Could not get your location. Please type the address.");
+    }
+    setLocating(false);
+  };
+
   const onChangeHandler =(event)=>{
     const name = event.target.name;
     const value=event.target.value;
     setData(data=>({...data,[name]:value}))
-  }
-
-  // Opens the Razorpay payment window; the server checks the result.
-  const payOnline = async ({checkout,orderId}) => {
-    await loadRazorpay();
-    new window.Razorpay({
-      ...checkout,
-      name:"Cravio",
-      prefill:{name:`${data.firstName} ${data.lastName}`,email:data.email,contact:data.phone},
-      handler: async (payment) => {
-        try {
-          const response=await axios.post(url+"/api/order/verify",{orderId,...payment},{headers:{token}});
-          if (!response.data.success) alert(response.data.message);
-        } catch {
-          alert("Payment made, but it could not be confirmed. Please check My Orders.");
-        }
-        window.location.replace("/myorders");
-      }
-    }).open();
   }
 
   const placeOrder =async(event)=>{
@@ -66,7 +64,7 @@ const PlaceOrder = () => {
       const {data:result}=await axios.post(url+"/api/order/place",{address:data,items,paymentMethod},{headers:{token}});
       if (!result.success) alert(result.message);
       else if (paymentMethod==="cod") window.location.replace("/myorders");
-      else await payOnline(result);
+      else await payOnline({...result,url,token,prefill:{name:`${data.firstName} ${data.lastName}`,email:data.email,contact:data.phone}});
     } catch {
       alert("Could not reach the server. Please try again.");
     }
@@ -77,10 +75,11 @@ const PlaceOrder = () => {
 
   
   useEffect(()=>{
-    if (!token) {
+    if (!token || getTotalCartAmount()===0) {
       navigate('/cart')
-    }else if(getTotalCartAmount()===0){
-      navigate('/cart')
+    } else {
+      // Ask for the location only when checkout is really staying open.
+      useMyLocation(false);
     }
   },[token])
 
@@ -88,6 +87,11 @@ const PlaceOrder = () => {
     <form onSubmit={placeOrder} className='place-order'> 
         <div className="place-order-left">
           <p className="title">Delivery Information</p>
+          <button type='button' className='use-location' disabled={locating} onClick={()=>useMyLocation(true)}>
+            {locating ? "Finding your location..." : "📍 Use my current location"}
+          </button>
+          {locationNote && <p className='location-note'>{locationNote}</p>}
+          <p className='location-note'>Address data © OpenStreetMap contributors</p>
           <div className="multi-feilds">
             <input required name='firstName' onChange={onChangeHandler} value={data.firstName} type="text" placeholder='First Name' />
             <input required name='lastName' onChange={onChangeHandler} value={data.lastName} type="text" placeholder='Last Name' />

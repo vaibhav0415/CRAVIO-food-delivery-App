@@ -41,3 +41,6 @@
 }
 .payment-method { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; border: none; padding: 0; }
 .payment-method legend { font-weight: 600; margin-bottom: 8px; }
+
+.place-order .use-location { width: auto; margin: 0 0 8px; padding: 10px 16px; background: white; color: tomato; border: 1px solid tomato; border-radius: 4px; cursor: pointer; }
+.location-note { margin-bottom: 10px; font-size: 12px; color: #777; }

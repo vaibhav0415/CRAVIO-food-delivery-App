@@ -6,13 +6,20 @@ export const StoreContext=createContext(null)
 const StoreContextProvider=(props)=>{
 
     const [cartItems,setCartItems] = useState({});
+    const [showLogin,setShowLogin] = useState(false);
     const url=import.meta.env.VITE_API_URL || "http://localhost:4000";
-    const [token,setToken]=useState("")
+    // Read at once, so a logged-in customer is never asked to log in while the menu loads.
+    const [token,setToken]=useState(()=>localStorage.getItem("token") || "")
 
     const [food_list,setFoodList] = useState([]);
 
     
     const addToCart = async (itemId)=> {
+        // Ordering needs an account, so ask for it before anything goes into the cart.
+        if(!token){
+            setShowLogin(true);
+            return;
+        }
         if(!cartItems[itemId]){
             setCartItems((prev)=>({...prev,[itemId]:1}))
         }else{
@@ -62,15 +69,19 @@ const StoreContextProvider=(props)=>{
 
         async function loadData(){
             await fetchFoodList();
-            if(localStorage.getItem("token")){
-                setToken(localStorage.getItem("token"));
-                await loadCartData(localStorage.getItem("token"));
-            }
         }
         loadData();
     },[])
 
+    // Load the saved cart after login, and clear it on logout.
+    useEffect(()=>{
+        if(token) loadCartData(token);
+        else setCartItems({});
+    },[token])
+
     const contextValue={
+        showLogin,
+        setShowLogin,
         food_list,
         cartItems,
         setCartItems,
