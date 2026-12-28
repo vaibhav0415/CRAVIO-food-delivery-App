@@ -1,16 +1,21 @@
 import mongoose from "mongoose";
-import Stripe from 'stripe';
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
 import foodModel from "../models/foodModel.js";
-import { FRONTEND_URL, ORDER_STATUSES } from "../config/env.js";
-import { priceOrder, toLineItems } from "../services/order.js";
+import { ORDER_STATUSES } from "../config/env.js";
+import { priceOrder } from "../services/order.js";
+import { createRazorpayOrder, isRazorpayReady, isValidSignature, razorpayKeyId } from "../services/razorpay.js";
 
-const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const ADDRESS_FIELDS = ['firstName', 'lastName', 'email', 'street', 'city', 'state', 'zipcode', 'country', 'phone'];
 
 const placeOrder = async (req, res) => {
-    if (!stripe) return res.json({ success: false, message: "Online payment is not set up yet" });
+    const { paymentMethod } = req.body;
+    if (!['cod', 'razorpay'].includes(paymentMethod)) {
+        return res.json({ success: false, message: "Please choose a payment method" });
+    }
+    if (paymentMethod === 'razorpay' && !isRazorpayReady()) {
+        return res.json({ success: false, message: "Online payment is not set up yet. Please use Cash on Delivery." });
+    }
 
     const address = Object.fromEntries(ADDRESS_FIELDS.map((key) => [key, String(req.body.address?.[key] ?? '').trim()]));
     if (Object.values(address).some((value) => !value || value.length > 200)) {
@@ -21,45 +26,54 @@ const placeOrder = async (req, res) => {
         const ids = (Array.isArray(req.body.items) ? req.body.items : [])
             .map((item) => item?._id)
             .filter((id) => mongoose.isValidObjectId(id));
-        const { items, amount } = priceOrder(req.body.items, await foodModel.find({ _id: { $in: ids } }));
+        let priced;
+        try {
+            priced = priceOrder(req.body.items, await foodModel.find({ _id: { $in: ids } }));
+        } catch (error) {
+            return res.json({ success: false, message: error.message });
+        }
+        const { items, amount } = priced;
 
-        const order = await orderModel.create({ userId: req.userId, items, amount, address });
-        const session = await stripe.checkout.sessions.create({
-            line_items: toLineItems(items),
-            mode: 'payment',
-            success_url: `${FRONTEND_URL}/verify?orderId=${order._id}`,
-            cancel_url: `${FRONTEND_URL}/verify?orderId=${order._id}`,
-        });
-        order.sessionId = session.id;
+        const order = await orderModel.create({ userId: req.userId, items, amount, address, paymentMethod });
+
+        if (paymentMethod === 'cod') {
+            await userModel.findByIdAndUpdate(req.userId, { cartData: {} });
+            return res.json({ success: true });
+        }
+
+        const razorpayOrder = await createRazorpayOrder(amount, String(order._id));
+        order.razorpayOrderId = razorpayOrder.id;
         await order.save();
 
-        res.json({ success: true, session_url: session.url });
+        res.json({
+            success: true,
+            checkout: { key: razorpayKeyId(), order_id: razorpayOrder.id, amount: razorpayOrder.amount, currency: razorpayOrder.currency },
+            orderId: order._id,
+        });
     } catch (error) {
         console.error(error);
-        res.json({ success: false, message: error.type ? "Payment could not be started" : error.message });
+        res.json({ success: false, message: "Could not place the order. Please try again." });
     }
 };
 
-// Ask Stripe whether the money arrived. Nothing the browser says is trusted.
+// The order is marked paid only when Razorpay's signature is genuine.
 const verifyOrder = async (req, res) => {
-    try {
-        const order = await orderModel.findOne({ _id: req.body.orderId, userId: req.userId });
-        if (!order) return res.json({ success: false, message: "Order not found" });
-        if (order.payment) return res.json({ success: true, message: "Paid" });
-        if (!stripe || !order.sessionId) return res.json({ success: false, message: "Not paid" });
+    const { orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body;
 
-        const session = await stripe.checkout.sessions.retrieve(order.sessionId);
-        if (session.payment_status === 'paid') {
-            order.payment = true;
-            await order.save();
-            await userModel.findByIdAndUpdate(req.userId, { cartData: {} });
-            return res.json({ success: true, message: "Paid" });
+    try {
+        const order = await orderModel.findOne({ _id: orderId, userId: req.userId });
+        if (!order?.razorpayOrderId || !isRazorpayReady()) {
+            return res.json({ success: false, message: "Order not found" });
+        }
+        if (!isValidSignature(order.razorpayOrderId, paymentId, signature)) {
+            return res.json({ success: false, message: "Payment could not be verified" });
         }
 
-        // Close the payment page before deleting, so it cannot be paid later. The cart is kept.
-        if (session.status === 'open') await stripe.checkout.sessions.expire(session.id);
-        await order.deleteOne();
-        res.json({ success: false, message: "Not paid" });
+        order.payment = true;
+        order.paymentId = String(paymentId);
+        await order.save();
+        await userModel.findByIdAndUpdate(req.userId, { cartData: {} });
+        res.json({ success: true, message: "Paid" });
     } catch (error) {
         console.error(error);
         res.json({ success: false, message: "Could not check the payment" });
@@ -89,7 +103,12 @@ const updateStatus = async (req, res) => {
     if (!ORDER_STATUSES.includes(status)) return res.json({ success: false, message: "Unknown status" });
 
     try {
-        await orderModel.findByIdAndUpdate(orderId, { status });
+        const order = await orderModel.findById(orderId);
+        if (!order) return res.json({ success: false, message: "Order not found" });
+        order.status = status;
+        // Cash is collected when the order is handed over.
+        if (order.paymentMethod === 'cod') order.payment = status === 'Delivered';
+        await order.save();
         res.json({ success: true, message: "Status updated" });
     } catch (error) {
         console.error(error);

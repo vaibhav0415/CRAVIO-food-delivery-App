@@ -39,3 +39,5 @@
 .place-order .cart-total button{
     margin-top: 30px;
 }
+.payment-method { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; border: none; padding: 0; }
+.payment-method legend { font-weight: 600; margin-bottom: 8px; }

@@ -19,11 +19,3 @@ export function priceOrder(requested, foods) {
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     return { items, amount: subtotal + DELIVERY_FEE };
 }
-
-export function toLineItems(items) {
-    const line = (name, price, quantity) => ({
-        price_data: { currency: "inr", product_data: { name }, unit_amount: Math.round(price * 100) },
-        quantity,
-    });
-    return [...items.map((item) => line(item.name, item.price, item.quantity)), line("Delivery Charges", DELIVERY_FEE, 1)];
-}

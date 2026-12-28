@@ -39,7 +39,7 @@ const MyOrders = () => {
                         })}</p>
                         <p>₹{order.amount}.00</p>
                         <p>Item:{order.items.length}</p>
-                        <p><span>&#x25cf;</span> <b>{order.payment ? order.status : "Payment pending"}</b></p>
+                        <p><span>&#x25cf;</span> <b>{order.payment || order.paymentMethod==="cod" ? order.status : "Payment pending"}</b></p>
                         <button onClick={fetchOrders}>Track Order</button>
                     </div>
                 )

@@ -4,6 +4,15 @@ import { StoreContext } from '../../context/StoreContext';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 
+const loadRazorpay = () => new Promise((resolve,reject)=>{
+  if (window.Razorpay) return resolve();
+  const script=document.createElement("script");
+  script.src="https://checkout.razorpay.com/v1/checkout.js";
+  script.onload=resolve;
+  script.onerror=()=>{ script.remove(); reject(new Error("Could not load Razorpay")); };
+  document.body.appendChild(script);
+});
+
 const PlaceOrder = () => {
   const {getTotalCartAmount,token,food_list,cartItems,url}=useContext(StoreContext);
   const [data,setData]=useState({
@@ -18,10 +27,32 @@ const PlaceOrder = () => {
     phone:""
   }) 
 
+  const [paymentMethod,setPaymentMethod]=useState("cod");
+  const [placing,setPlacing]=useState(false);
+
   const onChangeHandler =(event)=>{
     const name = event.target.name;
     const value=event.target.value;
     setData(data=>({...data,[name]:value}))
+  }
+
+  // Opens the Razorpay payment window; the server checks the result.
+  const payOnline = async ({checkout,orderId}) => {
+    await loadRazorpay();
+    new window.Razorpay({
+      ...checkout,
+      name:"Cravio",
+      prefill:{name:`${data.firstName} ${data.lastName}`,email:data.email,contact:data.phone},
+      handler: async (payment) => {
+        try {
+          const response=await axios.post(url+"/api/order/verify",{orderId,...payment},{headers:{token}});
+          if (!response.data.success) alert(response.data.message);
+        } catch {
+          alert("Payment made, but it could not be confirmed. Please check My Orders.");
+        }
+        window.location.replace("/myorders");
+      }
+    }).open();
   }
 
   const placeOrder =async(event)=>{
@@ -30,16 +61,16 @@ const PlaceOrder = () => {
     const items = food_list
       .filter((item)=>cartItems[item._id]>0)
       .map((item)=>({_id:item._id, quantity:cartItems[item._id]}));
+    setPlacing(true);
     try {
-      const response=await axios.post(url+"/api/order/place",{address:data,items},{headers:{token}});
-      if (response.data.success) {
-        window.location.replace(response.data.session_url);
-      } else {
-        alert(response.data.message);
-      }
+      const {data:result}=await axios.post(url+"/api/order/place",{address:data,items,paymentMethod},{headers:{token}});
+      if (!result.success) alert(result.message);
+      else if (paymentMethod==="cod") window.location.replace("/myorders");
+      else await payOnline(result);
     } catch {
       alert("Could not reach the server. Please try again.");
     }
+    setPlacing(false);
   }
 
   const navigate = useNavigate();
@@ -92,7 +123,12 @@ const PlaceOrder = () => {
                 <b>₹{getTotalCartAmount()===0 ? 0 : getTotalCartAmount()+2}</b>
               </div>
             </div>
-              <button type='submit'>PROCEED TO PAYMENT</button>
+              <fieldset className='payment-method'>
+                <legend>Payment method</legend>
+                <label><input type='radio' name='payment' checked={paymentMethod==="cod"} onChange={()=>setPaymentMethod("cod")} /> Cash on Delivery</label>
+                <label><input type='radio' name='payment' checked={paymentMethod==="razorpay"} onChange={()=>setPaymentMethod("razorpay")} /> Pay online (UPI / card)</label>
+              </fieldset>
+              <button type='submit' disabled={placing}>{placing ? "PLEASE WAIT..." : paymentMethod==="cod" ? "PLACE ORDER" : "PROCEED TO PAYMENT"}</button>
           </div>
         </div>
     </form>
